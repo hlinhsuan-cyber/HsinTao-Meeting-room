@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>新桃供會議室預約系統</title>
+  
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue, push, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD0P8ZojAZUS47xGV1cNG-PsJnr--6Z5vY",
+      authDomain: "ccccv1.firebaseapp.com",
+      databaseURL: "https://ccccv1-default-rtdb.firebaseio.com",
+      projectId: "ccccv1",
+      storageBucket: "ccccv1.firebasestorage.app",
+      messagingSenderId: "417916798",
+      appId: "1:417916798:web:349b7fdc5c704e1cfef52f",
+      measurementId: "G-79C9E5P8F0"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    window.db = db;
+    window.dbRef = ref;
+    window.dbSet = set;
+    window.dbOnValue = onValue;
+    window.dbPush = push;
+    window.dbRemove = remove;
+    window.dbUpdate = update;
+  </script>
+
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --bg: #f3f4f6;
+      --card-bg: #ffffff;
+      --text: #1f2937;
+      --border: #e5e7eb;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding: 20px; }
+
+    header {
+      max-width: 1200px; margin: 0 auto 20px; display: flex; justify-content: space-between; align-items: center;
+      background: var(--card-bg); padding: 16px 24px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+      flex-wrap: wrap; gap: 10px;
+    }
+    .user-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge { padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; color: white; }
+    .badge-admin { background-color: #dc2626; }
+    .badge-user { background-color: #2563eb; }
+
+    .btn-auth { background: var(--primary); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    .btn-auth:hover { background: var(--primary-hover); }
+    .btn-profile { background: #059669; color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 0.85rem; }
+    .btn-profile:hover { background: #047857; }
+    .btn-logout { background: var(--danger); }
+
+    .room-tabs { display: flex; gap: 10px; width: 100%; overflow-x: auto; padding-bottom: 4px; }
+    .room-btn {
+      flex: 1; min-width: 110px; padding: 14px; background: var(--card-bg); border: 2px solid transparent;
+      border-radius: 10px; cursor: pointer; font-weight: 600; text-align: center; transition: all 0.2s;
+      text-decoration: none; color: var(--text); box-shadow: 0 2px 4px rgba(0,0,0,0.03); white-space: nowrap;
+    }
+    .room-btn.active { border-color: var(--primary); color: var(--primary); background: #eef2ff; }
+
+    .main-wrapper { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .grid-two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 768px) { .grid-two-columns { grid-template-columns: 1fr; } }
+
+    .card { background: var(--card-bg); padding: 24px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+
+    .calendar-header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .date-picker-controls { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .btn-arrow { background: #f3f4f6; border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.85rem; }
+    .btn-arrow:hover { background: #e5e7eb; }
+    .select-compact { padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.9rem; background: white; cursor: pointer; }
+
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+    .day-name { font-weight: 600; font-size: 0.85rem; color: #6b7280; padding: 4px; }
+    .day-cell { padding: 10px 0; border-radius: 6px; cursor: pointer; font-size: 0.9rem; border: 1px solid var(--border); }
+    .day-cell.selected { background: var(--primary); color: white; border-color: var(--primary); font-weight: bold; }
+    .day-cell.empty { border: none; cursor: default; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 0.85rem; }
+    .form-control { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; }
+    .time-range { display: flex; gap: 10px; }
+    .time-range > div { flex: 1; }
+
+    .booking-list { list-style: none; margin-top: 12px; }
+    .booking-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: #fafafa; }
+    .booking-subject { font-size: 0.95rem; font-weight: bold; color: #111827; }
+
+    .btn-action-edit { background: #f59e0b; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: bold; }
+    .btn-action-edit:hover { background: #d97706; }
+    .btn-action-del { background: #ef4444; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: bold; }
+    .btn-action-del:hover { background: #dc2626; }
+
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); justify-content: center; align-items: center; z-index: 100; }
+    
+    .modal-content-img {
+      background: white;
+      padding: 24px;
+      border-radius: 16px;
+      width: 1000px;
+      max-width: 95vw;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .modal-title-img {
+      text-align: center;
+      margin-bottom: 16px;
+      color: #2b2d42;
+      font-size: 1.35rem;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .admin-add-box-img {
+      border: 1.5px solid #a7f3d0;
+      background-color: #f0fdf4;
+      padding: 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+    .admin-add-title-img {
+      color: #15803d;
+      font-weight: bold;
+      margin-bottom: 12px;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .form-grid-img {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .btn-green-img {
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+      width: 100%;
+      font-size: 0.95rem;
+    }
+    .btn-green-img:hover { background: #059669; }
+
+    .filter-bar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      align-items: center;
+      background: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .user-table-img {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    .user-table-img th {
+      background-color: #0284c7;
+      color: white;
+      padding: 10px;
+      font-weight: bold;
+      text-align: left;
+      border: 1px solid #0284c7;
+    }
+    .user-table-img td {
+      border: 1px solid #e2e8f0;
+      padding: 8px;
+      vertical-align: middle;
+    }
+
+    .select-role {
+      padding: 6px 4px;
+      font-size: 0.9rem;
+      width: 100%;
+    }
+
+    .btn-save-img {
+      background: #3b82f6;
+      color: white;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+    .btn-del-img {
+      background: #ef4444;
+      color: white;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+
+    .btn-close-img {
+      display: block;
+      margin: 20px auto 0 auto;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #64748b;
+      font-size: 0.95rem;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h2>🏢 新桃供會議室預約系統</h2>
+    <div class="user-info">
+      <span id="roleBadge"></span>
+      <span id="welcomeText">尚未登入</span>
+      <button id="profileBtn" class="btn-profile" onclick="openProfileModal()" style="display:none;">👤 資料管理</button>
+      <button id="authBtn" class="btn-auth" onclick="openAuthModal()">登入</button>
+    </div>
+  </header>
+
+  <div class="main-wrapper">
+    <!-- 行事曆表格區 -->
+    <div class="card">
+      <div class="calendar-header-bar">
+        <div style="flex: 1;"></div>
+        
+        <h3 style="display: flex; align-items: center; gap: 8px; flex: 1; justify-content: center; white-space: nowrap;">
+          <button class="btn-arrow" onclick="changeMonth(-1)">◀</button>
+          <span>行事曆</span>
+          <span id="headerSyncDateText" style="font-weight: bold; color: inherit; font-size: inherit; margin: 0 4px;"></span>
+          <button class="btn-arrow" onclick="changeMonth(1)">▶</button>
+        </h3>
+        
+        <div class="date-picker-controls" style="flex: 1;">
+          <select id="rocYearSelect" class="select-compact" onchange="onDateDropdownChange()"></select>
+          <select id="rocMonthSelect" class="select-compact" onchange="onDateDropdownChange()"></select>
+        </div>
+      </div>
+      <div style="overflow-x: auto; max-height: 380px; overflow-y: auto;">
+        <table class="user-table-img" style="width: 100%;">
+          <thead>
+            <tr>
+              <th style="width: 60px; text-align: center;">日</th>
+              <th style="width: 60px; text-align: center;">星期</th>
+              <th style="text-align: left;">行事／會議行程</th>
+            </tr>
+          </thead>
+          <tbody id="monthScheduleBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 會議室頁籤 -->
+    <div class="room-tabs">
+      <a href="#/3F" class="room-btn active" id="tab-3F">3F會議室</a>
+      <a href="#/4F" class="room-btn" id="tab-4F">4F會議室</a>
+      <a href="#/5F" class="room-btn" id="tab-5F">5F會議室</a>
+      <a href="#/5F-Hall" class="room-btn" id="tab-5F-Hall">5F大禮堂</a>
+      <a href="#/ADCC" class="room-btn" id="tab-ADCC">ADCC會議室</a>
+    </div>
+
+    <!-- 日曆與預約表單 -->
+    <div class="grid-two-columns">
+      <div style="display: flex; flex-direction: column; gap: 20px;">
+        <div class="card">
+          <div style="text-align: center; margin-bottom: 16px;">
+            <h3 style="display: flex; align-items: center; justify-content: center; gap: 12px;">
+              <button class="btn-arrow" onclick="changeMonth(-1)">◀</button>
+              <span id="calendarTitle"></span>
+              <button class="btn-arrow" onclick="changeMonth(1)">▶</button>
+            </h3>
+          </div>
+          <div class="calendar-grid" id="calendarGrid"></div>
+        </div>
+        <div class="card">
+          <h3 id="scheduleTitle">📅 當日已預約行程</h3>
+          <ul class="booking-list" id="bookingList"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <form id="bookingForm">
+          <div class="form-group">
+            <label>會議室</label>
+            <input type="text" id="selectedRoom" class="form-control" value="3F會議室" readonly style="background:#f9fafb;">
+          </div>
+          <div class="form-group">
+            <label for="bookingSubject">會議主題</label>
+            <input type="text" id="bookingSubject" class="form-control" required placeholder="請輸入會議主題/討論內容">
+          </div>
+          <div class="form-group">
+            <label for="bookingDate">預約日期</label>
+            <input type="date" id="bookingDate" class="form-control" onchange="onDateChange(this.value)" required>
+          </div>
+          <div class="form-group time-range">
+            <div>
+              <label for="startTime">開始時間</label>
+              <select id="startTime" class="form-control" required></select>
+            </div>
+            <div>
+              <label for="endTime">結束時間</label>
+              <select id="endTime" class="form-control" required></select>
+            </div>
+          </div>
+          <button type="submit" class="btn-auth" style="width: 100%; padding: 12px;">確認預約</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 登入 Modal -->
+  <div class="modal" id="authModal">
+    <div class="modal-content-img" style="width: 360px;">
+      <h3 style="text-align: center; margin-bottom: 16px;">帳號登入</h3>
+      <form id="authForm">
+        <div class="form-group">
+          <label>帳號</label>
+          <input type="text" id="authUsername" class="form-control" required placeholder="請輸入帳號">
+        </div>
+        <div class="form-group">
+          <label>密碼</label>
+          <input type="password" id="authPassword" class="form-control" required placeholder="請輸入密碼">
+        </div>
+        <button type="submit" class="btn-auth" style="width:100%; margin-top: 8px;">登入</button>
+      </form>
+      <button onclick="closeAuthModal()" class="btn-close-img">取消</button>
+    </div>
+  </div>
+
+  <!-- 個人資料管理 Modal -->
+  <div class="modal" id="profileModal">
+    <div class="modal-content-img">
+      <div class="modal-title-img">
+        <span>👤</span> 個人資料管理
+      </div>
+
+      <div id="adminCreateSection" class="admin-add-box-img" style="display:none;">
+        <div class="admin-add-title-img">➕ 管理員建立新帳號</div>
+        <form id="adminCreateUserForm">
+          <div class="form-grid-img">
+            <input type="text" id="newUsername" class="form-control" placeholder="帳號" required>
+            <input type="password" id="newPassword" class="form-control" placeholder="密碼 (最少6個字)" minlength="6" required>
+            <input type="text" id="newName" class="form-control" placeholder="姓名" required>
+            <input type="text" id="newDept" class="form-control" placeholder="部門" required>
+            <input type="text" id="newTitle" class="form-control" placeholder="職位" required>
+            <select id="newRole" class="form-control" required>
+              <option value="user">一般使用者</option>
+              <option value="admin">管理員</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-green-img">新增帳號</button>
+        </form>
+      </div>
+
+      <div id="adminFilterBar" class="filter-bar" style="display:none;">
+        <span style="font-size:0.85rem; font-weight:bold; color:#475569;">🔍 搜尋與篩選：</span>
+        <input type="text" id="filterKeyword" class="form-control" style="width: 200px;" placeholder="搜尋姓名或帳號..." oninput="renderAdminUserTable()">
+        
+        <select id="filterDept" class="form-control" style="width: 150px;" onchange="renderAdminUserTable()">
+          <option value="">全部部門</option>
+        </select>
+      </div>
+
+      <table class="user-table-img">
+        <thead id="userTableHead"></thead>
+        <tbody id="userTableBody"></tbody>
+      </table>
+
+      <button class="btn-close-img" onclick="closeProfileModal()">關閉</button>
+    </div>
+  </div>
+
+  <!-- 編輯預約 Modal -->
+  <div class="modal" id="editBookingModal">
+    <div class="modal-content-img" style="width: 420px;">
+      <h3 style="text-align: center; margin-bottom: 16px;">✏️ 修改預約行程</h3>
+      <form id="editBookingForm">
+        <input type="hidden" id="editKey">
+        <div class="form-group">
+          <label>會議主題</label>
+          <input type="text" id="editSubject" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label>預約日期</label>
+          <input type="date" id="editDate" class="form-control" required>
+        </div>
+        <div class="form-group time-range">
+          <div>
+            <label>開始時間</label>
+            <select id="editStartTime" class="form-control" required></select>
+          </div>
+          <div>
+            <label>結束時間</label>
+            <select id="editEndTime" class="form-control" required></select>
+          </div>
+        </div>
+        <button type="submit" class="btn-auth" style="width: 100%; margin-top: 8px;">儲存修改</button>
+      </form>
+      <button onclick="closeEditBookingModal()" class="btn-close-img">取消</button>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
+    let currentDate = new Date();
+    const todayStr = new Date().toLocaleDateString('sv');
+    let selectedDateStr = todayStr;
+    let currentRoom = '3F會議室';
+
+    let remoteBookings = [];
+    let remoteUsers = {};
+
+    const routes = {
+      '/3F': '3F會議室', '/4F': '4F會議室', '/5F': '5F會議室',
+      '/5F-Hall': '5F大禮堂', '/ADCC': 'ADCC會議室'
+    };
+
+    function handleHashRoute() {
+      const path = window.location.hash.slice(1) || '/3F';
+      const roomName = routes[path] || '3F會議室';
+
+      document.querySelectorAll('.room-btn').forEach(btn => btn.classList.remove('active'));
+      const activeTabKey = Object.keys(routes).find(key => routes[key] === roomName) || '/3F';
+      const activeTab = document.getElementById('tab-' + activeTabKey.replace('/', ''));
+      if (activeTab) activeTab.classList.add('active');
+
+      currentRoom = roomName;
+      document.getElementById('selectedRoom').value = roomName;
+      renderBookingList();
+      renderCalendar();
+    }
+
+    function generateTimeOptions() {
+      let optionsHtml = '<option value="">請選擇時間</option>';
+      for (let hour = 7; hour <= 19; hour++) {
+        let h = hour < 10 ? '0' + hour : hour;
+        optionsHtml += `<option value="${h}:00">${h}:00</option>`;
+        if (hour !== 19) optionsHtml += `<option value="${h}:30">${h}:30</option>`;
+      }
+      return optionsHtml;
+    }
+
+    function initYearMonthDropdowns() {
+      const currentYear = currentDate.getFullYear();
+      const currentMonth = currentDate.getMonth() + 1;
+
+      const rocYearSel = document.getElementById('rocYearSelect');
+      rocYearSel.innerHTML = '';
+      for (let y = currentYear - 2; y <= currentYear + 5; y++) {
+        rocYearSel.innerHTML += `<option value="${y}">民國${y - 1911}年</option>`;
+      }
+      rocYearSel.value = currentYear;
+
+      const rocMonthSel = document.getElementById('rocMonthSelect');
+      rocMonthSel.innerHTML = '';
+      for (let m = 1; m <= 12; m++) rocMonthSel.innerHTML += `<option value="${m}">${m}月</option>`;
+      rocMonthSel.value = currentMonth;
+    }
+
+    function syncDropdownValues() {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth() + 1;
+      const monthStr = String(month).padStart(2, '0');
+
+      document.getElementById('rocYearSelect').value = year;
+      document.getElementById('rocMonthSelect').value = month;
+      document.getElementById('headerSyncDateText').innerText = `${year}年${monthStr}月`;
+    }
+
+    function onDateDropdownChange() {
+      const y = parseInt(document.getElementById('rocYearSelect').value);
+      const m = parseInt(document.getElementById('rocMonthSelect').value) - 1;
+      currentDate = new Date(y, m, 1);
+      renderCalendar();
+    }
+
+    function setupFirebaseSync() {
+      const usersRef = window.dbRef(window.db, 'users');
+      window.dbOnValue(usersRef, (snapshot) => {
+        const data = snapshot.val();
+        if (!data) {
+          // 初始化更新後的完整人員名單（以Excel資料為準，僅保留admin並重新建置）
+          const defaultUsers = {
+            "admin": { "password": "admin123", "name": "系統管理員", "dept": "管理部", "title": "系統管理員", "role": "admin" },
+            "U9335580": { "password": "password123", "name": "吳碧琳", "dept": "運轉組", "title": "運轉經理", "role": "user" },
+            "U417232": { "password": "password123", "name": "彭國烘", "dept": "土木組", "title": "施工一課課長", "role": "user" },
+            "U095695": { "password": "password123", "name": "古元樟", "dept": "龍潭E/S", "title": "松樹維護課專員", "role": "user" }
+          };
+          window.dbSet(usersRef, defaultUsers);
+          remoteUsers = defaultUsers;
+        } else {
+          remoteUsers = data;
+        }
+
+        if (currentUser && remoteUsers[currentUser.username]) {
+          currentUser = { username: currentUser.username, ...remoteUsers[currentUser.username] };
+          localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        } else if (currentUser && !remoteUsers[currentUser.username]) {
+          currentUser = null;
+          localStorage.removeItem('currentUser');
+        }
+
+        updateUserUI();
+        if (document.getElementById('profileModal').style.display === 'flex') {
+          renderProfileModal();
+        }
+      });
+
+      const bookingsRef = window.dbRef(window.db, 'bookings');
+      window.dbOnValue(bookingsRef, (snapshot) => {
+        const data = snapshot.val();
+        remoteBookings = [];
+        if (data) {
+          for (let key in data) remoteBookings.push({ firebaseKey: key, ...data[key] });
+        }
+        renderBookingList();
+        renderCalendar();
+      });
+    }
+
+    window.onload = function() {
+      const timeHtml = generateTimeOptions();
+      document.getElementById('startTime').innerHTML = timeHtml;
+      document.getElementById('endTime').innerHTML = timeHtml;
+      document.getElementById('editStartTime').innerHTML = timeHtml;
+      document.getElementById('editEndTime').innerHTML = timeHtml;
+      document.getElementById('bookingDate').min = todayStr;
+
+      initYearMonthDropdowns();
+      updateUserUI();
+      renderCalendar();
+      document.getElementById('bookingDate').value = selectedDateStr;
+
+      handleHashRoute();
+      setTimeout(setupFirebaseSync, 600);
+    };
+
+    window.addEventListener('hashchange', handleHashRoute);
+
+    function updateUserUI() {
+      const welcomeText = document.getElementById('welcomeText');
+      const authBtn = document.getElementById('authBtn');
+      const profileBtn = document.getElementById('profileBtn');
+      const roleBadge = document.getElementById('roleBadge');
+
+      if (currentUser) {
+        welcomeText.innerHTML = `<strong>${currentUser.name}</strong> (${currentUser.dept} / ${currentUser.title})`;
+        roleBadge.innerText = currentUser.role === 'admin' ? '管理員' : '一般使用者';
+        roleBadge.className = `badge ${currentUser.role === 'admin' ? 'badge-admin' : 'badge-user'}`;
+        profileBtn.style.display = "inline-block";
+        authBtn.innerText = "登出";
+        authBtn.classList.add("btn-logout");
+        authBtn.onclick = logout;
+      } else {
+        welcomeText.innerText = "尚未登入";
+        roleBadge.innerText = "";
+        roleBadge.className = "";
+        profileBtn.style.display = "none";
+        authBtn.innerText = "登入";
+        authBtn.classList.remove("btn-logout");
+        authBtn.onclick = openAuthModal;
+      }
+      renderBookingList();
+    }
+
+    function openAuthModal() { document.getElementById('authModal').style.display = 'flex'; }
+    function closeAuthModal() { document.getElementById('authModal').style.display = 'none'; }
+
+    document.getElementById('authForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const username = document.getElementById('authUsername').value.trim();
+      const pass = document.getElementById('authPassword').value;
+
+      if (remoteUsers[username] && remoteUsers[username].password === pass) {
+        currentUser = { username, ...remoteUsers[username] };
+        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        updateUserUI();
+        closeAuthModal();
+      } else {
+        alert("帳號或密碼錯誤！");
+      }
+    });
+
+    function logout() {
+      currentUser = null;
+      localStorage.removeItem('currentUser');
+      updateUserUI();
+    }
+
+    function openProfileModal() {
+      if (!currentUser) return;
+      document.getElementById('profileModal').style.display = 'flex';
+      renderProfileModal();
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profileModal').style.display = 'none';
+    }
+
+    function renderProfileModal() {
+      const adminCreateSec = document.getElementById('adminCreateSection');
+      const adminFilterBar = document.getElementById('adminFilterBar');
+      const thead = document.getElementById('userTableHead');
+
+      if (currentUser.role === 'admin') {
+        adminCreateSec.style.display = 'block';
+        adminFilterBar.style.display = 'flex';
+        thead.innerHTML = `
+          <tr>
+            <th style="width: 10%;">帳號</th>
+            <th style="width: 15%;">重設密碼</th>
+            <th style="width: 15%;">姓名</th>
+            <th style="width: 15%;">部門</th>
+            <th style="width: 15%;">職位</th>
+            <th style="width: 16%;">權限</th>
+            <th style="width: 14%; text-align:center;">操作</th>
+          </tr>
+        `;
+        populateDeptOptions();
+        renderAdminUserTable();
+      } else {
+        adminCreateSec.style.display = 'none';
+        adminFilterBar.style.display = 'none';
+        thead.innerHTML = `
+          <tr>
+            <th style="width: 15%;">帳號</th>
+            <th style="width: 20%;">姓名 (可修改)</th>
+            <th style="width: 25%;">修改密碼 (最少6個字)</th>
+            <th style="width: 18%;">部門</th>
+            <th style="width: 12%;">職位</th>
+            <th style="width: 100px; text-align:center;">操作</th>
+          </tr>
+        `;
+        renderRegularUserTable();
+      }
+    }
+
+    function populateDeptOptions() {
+      const depts = new Set();
+      for (let uname in remoteUsers) {
+        if (remoteUsers[uname].dept) depts.add(remoteUsers[uname].dept);
+      }
+
+      const deptSelect = document.getElementById('filterDept');
+      const curVal = deptSelect.value;
+      deptSelect.innerHTML = '<option value="">全部部門</option>';
+      depts.forEach(d => deptSelect.innerHTML += `<option value="${d}">${d}</option>`);
+      deptSelect.value = curVal;
+    }
+
+    function renderAdminUserTable() {
+      const tbody = document.getElementById('userTableBody');
+      tbody.innerHTML = '';
+
+      const keyword = document.getElementById('filterKeyword').value.trim().toLowerCase();
+      const filterDept = document.getElementById('filterDept').value;
+
+      for (let uname in remoteUsers) {
+        const u = remoteUsers[uname];
+
+        const matchKeyword = !keyword || uname.toLowerCase().includes(keyword) || (u.name && u.name.toLowerCase().includes(keyword));
+        const matchDept = !filterDept || u.dept === filterDept;
+
+        if (matchKeyword && matchDept) {
+          tbody.innerHTML += `
+            <tr>
+              <td><strong>${uname}</strong></td>
+              <td><input type="password" id="edit-pass-${uname}" class="form-control" placeholder="改密碼(最少6字)" minlength="6"></td>
+              <td><input type="text" id="edit-name-${uname}" class="form-control" value="${u.name || ''}"></td>
+              <td><input type="text" id="edit-dept-${uname}" class="form-control" value="${u.dept || ''}"></td>
+              <td><input type="text" id="edit-title-${uname}" class="form-control" value="${u.title || ''}"></td>
+              <td>
+                <select id="edit-role-${uname}" class="form-control select-role">
+                  <option value="user" ${u.role === 'user' ? 'selected' : ''}>一般使用者</option>
+                  <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>管理員</option>
+                </select>
+              </td>
+              <td style="text-align:center;">
+                <div style="display:flex; gap:4px; justify-content:center;">
+                  <button class="btn-save-img" onclick="saveUserByAdmin('${uname}')">儲存</button>
+                  <button class="btn-del-img" onclick="deleteUserByAdmin('${uname}')">刪除</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+      }
+    }
+
+    function renderRegularUserTable() {
+      const tbody = document.getElementById('userTableBody');
+      tbody.innerHTML = '';
+
+      const uname = currentUser.username;
+      const u = remoteUsers[uname] || currentUser;
+
+      tbody.innerHTML = `
+        <tr>
+          <td><strong>${uname}</strong></td>
+          <td><input type="text" id="user-edit-name" class="form-control" value="${u.name || ''}"></td>
+          <td><input type="password" id="user-edit-pass" class="form-control" placeholder="欲變更密碼請輸入" minlength="6"></td>
+          <td><input type="text" class="form-control" value="${u.dept || ''}" disabled style="background:#f3f4f6;"></td>
+          <td><input type="text" class="form-control" value="${u.title || ''}" disabled style="background:#f3f4f6;"></td>
+          <td style="text-align:center;">
+            <button class="btn-save-img" onclick="saveSelfProfile()">儲存修改</button>
+          </td>
+        </tr>
+      `;
+    }
+
+    function saveSelfProfile() {
+      const newName = document.getElementById('user-edit-name').value.trim();
+      const newPass = document.getElementById('user-edit-pass').value.trim();
+
+      if (!newName) {
+        alert("姓名不能為空！");
+        return;
+      }
+
+      const updates = { name: newName };
+
+      if (newPass.length > 0) {
+        if (newPass.length < 6) {
+          alert("新密碼長度最少需要 6 個字元！");
+          return;
+        }
+        updates.password = newPass;
+      }
+
+      const userRef = window.dbRef(window.db, `users/${currentUser.username}`);
+      window.dbUpdate(userRef, updates).then(() => {
+        alert("個人資料已更新！");
+        document.getElementById('user-edit-pass').value = '';
+      });
+    }
+
+    document.getElementById('adminCreateUserForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const uname = document.getElementById('newUsername').value.trim();
+      const pass = document.getElementById('newPassword').value.trim();
+      const name = document.getElementById('newName').value.trim();
+      const dept = document.getElementById('newDept').value.trim();
+      const title = document.getElementById('newTitle').value.trim();
+      const role = document.getElementById('newRole').value;
+
+      if (pass.length < 6) {
+        alert("密碼長度最少需要 6 個字元！");
+        return;
+      }
+
+      if (remoteUsers[uname]) {
+        alert("該帳號已經存在！");
+        return;
+      }
+
+      const userRef = window.dbRef(window.db, `users/${uname}`);
+      window.dbSet(userRef, { password: pass, name, dept, title, role });
+      alert(`帳號 [${uname}] 建立成功！`);
+
+      document.getElementById('adminCreateUserForm').reset();
+    });
+
+    function saveUserByAdmin(uname) {
+      const pass = document.getElementById(`edit-pass-${uname}`).value.trim();
+      const name = document.getElementById(`edit-name-${uname}`).value.trim();
+      const dept = document.getElementById(`edit-dept-${uname}`).value.trim();
+      const title = document.getElementById(`edit-title-${uname}`).value.trim();
+      const role = document.getElementById(`edit-role-${uname}`).value;
+
+      const updates = { name, dept, title, role };
+
+      if (pass.length > 0) {
+        if (pass.length < 6) {
+          alert("重設的密碼長度最少需要 6 個字元！");
+          return;
+        }
+        updates.password = pass;
+      }
+
+      const userRef = window.dbRef(window.db, `users/${uname}`);
+      window.dbUpdate(userRef, updates).then(() => {
+        alert(`使用者 [${uname}] 資料已更新！`);
+        document.getElementById(`edit-pass-${uname}`).value = '';
+      });
+    }
+
+    function deleteUserByAdmin(uname) {
+      if (currentUser && currentUser.username === uname) {
+        alert("無法刪除當前登入的帳號！");
+        return;
+      }
+
+      if (confirm(`確定要刪除使用者 [${uname}] 嗎？`)) {
+        const userRef = window.dbRef(window.db, `users/${uname}`);
+        window.dbRemove(userRef);
+      }
+    }
+
+    // 新增預約表單提交
+    document.getElementById('bookingForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      if (!currentUser) {
+        alert("請先登入系統後再發起預約！");
+        openAuthModal();
+        return;
+      }
+
+      const subject = document.getElementById('bookingSubject').value.trim();
+      const date = document.getElementById('bookingDate').value;
+      const startTime = document.getElementById('startTime').value;
+      const endTime = document.getElementById('endTime').value;
+
+      if (startTime >= endTime) {
+        alert("結束時間必須晚於開始時間！");
+        return;
+      }
+
+      // 時間衝突檢查
+      const isConflict = remoteBookings.some(b => {
+        return b.room === currentRoom && b.date === date && (
+          (startTime >= b.startTime && startTime < b.endTime) ||
+          (endTime > b.startTime && endTime <= b.endTime) ||
+          (startTime <= b.startTime && endTime >= b.endTime)
+        );
+      });
+
+      if (isConflict) {
+        alert("該時段已有預約衝突，請選擇其他時間！");
+        return;
+      }
+
+      const newBooking = {
+        room: currentRoom,
+        subject: subject,
+        date: date,
+        startTime: startTime,
+        endTime: endTime,
+        userName: currentUser.name,
+        userDept: currentUser.dept,
+        userUsername: currentUser.username
+      };
+
+      const bookingsRef = window.dbRef(window.db, 'bookings');
+      window.dbPush(bookingsRef, newBooking).then(() => {
+        alert("預約成功！");
+        document.getElementById('bookingSubject').value = '';
+      });
+    });
+
+    // 刪除預約權限判斷與執行
+    function deleteBooking(firebaseKey, bookingDept) {
+      if (!currentUser) {
+        alert("請先登入！");
+        return;
+      }
+
+      const canDelete = currentUser.role === 'admin' || currentUser.dept === bookingDept;
+
+      if (!canDelete) {
+        alert("您沒有權限刪除非同部門的預約！");
+        return;
+      }
+
+      if (confirm("確定要取消此筆預約紀錄嗎？")) {
+        const bookingRef = window.dbRef(window.db, `bookings/${firebaseKey}`);
+        window.dbRemove(bookingRef);
+      }
+    }
+
+    // 開啟修改預約視窗
+    function openEditBookingModal(key) {
+      const b = remoteBookings.find(item => item.firebaseKey === key);
+      if (!b) return;
+
+      if (!currentUser) {
+        alert("請先登入！");
+        return;
+      }
+
+      const canEdit = currentUser.role === 'admin' || currentUser.dept === b.userDept;
+
+      if (!canEdit) {
+        alert("您沒有權限修改非同部門的預約！");
+        return;
+      }
+
+      document.getElementById('editKey').value = b.firebaseKey;
+      document.getElementById('editSubject').value = b.subject;
+      document.getElementById('editDate').value = b.date;
+      document.getElementById('editStartTime').value = b.startTime;
+      document.getElementById('editEndTime').value = b.endTime;
+
+      document.getElementById('editBookingModal').style.display = 'flex';
+    }
+
+    function closeEditBookingModal() {
+      document.getElementById('editBookingModal').style.display = 'none';
+    }
+
+    // 儲存修改預約
+    document.getElementById('editBookingForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const key = document.getElementById('editKey').value;
+      const subject = document.getElementById('editSubject').value.trim();
+      const date = document.getElementById('editDate').value;
+      const startTime = document.getElementById('editStartTime').value;
+      const endTime = document.getElementById('editEndTime').value;
+
+      if (startTime >= endTime) {
+        alert("結束時間必須晚於開始時間！");
+        return;
+      }
+
+      // 時間衝突檢查 (排除目前編輯的這筆)
+      const isConflict = remoteBookings.some(b => {
+        return b.firebaseKey !== key && b.room === currentRoom && b.date === date && (
+          (startTime >= b.startTime && startTime < b.endTime) ||
+          (endTime > b.startTime && endTime <= b.endTime) ||
+          (startTime <= b.startTime && endTime >= b.endTime)
+        );
+      });
+
+      if (isConflict) {
+        alert("修改後的時段與其他預約衝突，請挑選其他時間！");
+        return;
+      }
+
+      const bookingRef = window.dbRef(window.db, `bookings/${key}`);
+      window.dbUpdate(bookingRef, { subject, date, startTime, endTime }).then(() => {
+        alert("預約資料已更新！");
+        closeEditBookingModal();
+      });
+    });
+
+    function renderCalendar() {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+
+      syncDropdownValues();
+
+      document.getElementById('calendarTitle').innerText = `🗓️ ${year} 年 ${month + 1} 月`;
+
+      const grid = document.getElementById('calendarGrid');
+      grid.innerHTML = "";
+      ['日', '一', '二', '三', '四', '五', '六'].forEach(d => grid.innerHTML += `<div class="day-name">${d}</div>`);
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) grid.innerHTML += `<div class="day-cell empty"></div>`;
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isSelected = dateStr === selectedDateStr ? 'selected' : '';
+        const hasBooking = remoteBookings.some(b => b.room === currentRoom && b.date === dateStr);
+        const badgeHtml = hasBooking ? '<span style="color:#ef4444; font-weight:bold; margin-left:2px;">•</span>' : '';
+
+        grid.innerHTML += `<div class="day-cell ${isSelected}" onclick="clickDate('${dateStr}')">${day}${badgeHtml}</div>`;
+      }
+
+      renderMonthSchedule();
+    }
+
+    function renderMonthSchedule() {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const weekNames = ['日', '一', '二', '三', '四', '五', '六'];
+
+      const tbody = document.getElementById('monthScheduleBody');
+      tbody.innerHTML = '';
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateObj = new Date(year, month, day);
+        const dayOfWeek = dateObj.getDay();
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+        const dayBookings = remoteBookings.filter(b => b.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+        let eventsHtml = dayBookings.map(b => `
+          <div style="margin-bottom: 4px;">
+            <span style="font-weight: bold; color: #0369a1;">【${b.userDept || '一般'}】</span>
+            <span style="background-color: #f43f5e; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; font-weight: bold;">
+              ${b.subject} 【使用 ${b.room}】 (${b.startTime} ~ ${b.endTime})
+            </span>
+          </div>
+        `).join('');
+
+        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+        const dayStyle = isWeekend ? 'background-color: #ef4444; color: white; font-weight: bold;' : '';
+
+        tbody.innerHTML += `
+          <tr>
+            <td style="text-align: center; font-weight: bold;">${day}</td>
+            <td style="text-align: center; ${dayStyle}">${weekNames[dayOfWeek]}</td>
+            <td>${eventsHtml}</td>
+          </tr>
+        `;
+      }
+    }
+
+    function changeMonth(offset) {
+      currentDate.setMonth(currentDate.getMonth() + offset);
+      renderCalendar();
+    }
+
+    function clickDate(dateStr) {
+      selectedDateStr = dateStr;
+      document.getElementById('bookingDate').value = dateStr;
+      renderCalendar();
+      renderBookingList();
+    }
+
+    function onDateChange(newDate) {
+      selectedDateStr = newDate;
+      renderCalendar();
+      renderBookingList();
+    }
+
+    function renderBookingList() {
+      document.getElementById('scheduleTitle').innerText = `📅 ${currentRoom} - ${selectedDateStr} 已預約行程`;
+      const list = document.getElementById('bookingList');
+      list.innerHTML = '';
+
+      const dayBookings = remoteBookings.filter(b => b.room === currentRoom && b.date === selectedDateStr);
+
+      if (dayBookings.length === 0) {
+        list.innerHTML = '<li style="color:#6b7280; padding:12px;">今日尚無預約。</li>';
+        return;
+      }
+
+      dayBookings.forEach(b => {
+        const hasPermission = currentUser && (currentUser.role === 'admin' || currentUser.dept === b.userDept);
+
+        const actionButtons = hasPermission ? `
+          <div style="display:flex; gap:6px;">
+            <button class="btn-action-edit" onclick="openEditBookingModal('${b.firebaseKey}')">修改</button>
+            <button class="btn-action-del" onclick="deleteBooking('${b.firebaseKey}', '${b.userDept}')">刪除</button>
+          </div>
+        ` : '';
+
+        list.innerHTML += `
+          <li class="booking-item">
+            <div>
+              <span class="booking-subject">${b.subject}</span><br>
+              <span style="font-size:0.85rem; color:#4b5563;">⏰ ${b.startTime} - ${b.endTime} | 👤 ${b.userName} (${b.userDept})</span>
+            </div>
+            ${actionButtons}
+          </li>
+        `;
+      });
+    }
+  </script>
+</body>
+</html>
